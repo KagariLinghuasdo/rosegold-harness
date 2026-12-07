@@ -1,0 +1,21 @@
+{
+  "tools": [{
+    "type": "function",
+    "function": {
+      "name": "read",
+      "description": "读取 UTF-8 文本文件",
+      "parameters": {
+        "type": "object", "properties": {"path": {"type": "string"}},
+        "required": ["path"], "additionalProperties": false
+      }
+    }
+  }],
+  "assistant_message": {
+    "role": "assistant", "content": "我先读取文件。",
+    "tool_calls": [{
+      "id": "call_read_1", "type": "function",
+      "function": {"name": "read", "arguments": "{\"path\":\"note.txt\"}"}
+    }]
+  },
+  "tool_message": {"role": "tool", "tool_call_id": "call_read_1", "content": "rose-17"}
+}
