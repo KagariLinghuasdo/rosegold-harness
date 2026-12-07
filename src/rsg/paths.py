@@ -9,7 +9,12 @@ _START_DIRECTORY = Path.cwd()
 def data_dir() -> Path:
     override = os.environ.get("RSG_DATA_DIR", "")
     if override.strip():
-        return _START_DIRECTORY / override
+        directory = _START_DIRECTORY / override
+        if not directory.is_absolute():
+            raise ValueError(
+                "RSG_DATA_DIR uses a different drive without a root; use an absolute path"
+            )
+        return directory
 
     if sys.platform == "win32":
         local_app_data = os.environ.get("LOCALAPPDATA")

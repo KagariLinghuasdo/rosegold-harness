@@ -35,6 +35,7 @@ class Trace:
             re.compile(r"(?=(" + "|".join(patterns) + r"))") if patterns else None
         )
         self._secret_characters = set("".join(secrets))
+        self._replacement = "" if self._contains_secret(_REDACTED) else _REDACTED
         directory.mkdir(parents=True, exist_ok=True)
         self.run_id = str(uuid4())
         self._stream = (directory / f"{self.run_id}.jsonl").open("xb")
@@ -52,7 +53,8 @@ class Trace:
             "data": self._redact(data),
         }
         line = json.dumps(event, ensure_ascii=False, allow_nan=False) + "\n"
-        self._stream.write(line.encode("utf-8"))
+        # JSON permits escaped lone surrogates, while UTF-8 cannot encode them directly.
+        self._stream.write(line.encode("utf-8", errors="backslashreplace"))
         self._stream.flush()
         self._seq = seq
         return event_id
@@ -63,7 +65,8 @@ class Trace:
         if isinstance(value, (list, tuple)):
             return [self._redact(item) for item in value]
         if isinstance(value, str):
-            return self._redact_text(value)
+            text = self._redact_text(value)
+            return self._replacement if self._contains_secret(text) else text
         return value
 
     def _redact_object(self, value: dict) -> dict:
@@ -77,7 +80,7 @@ class Trace:
                 # Reserve literal names before disambiguating transformed keys.
                 used_names.add(name)
             if key_text.lower().replace("-", "_") in _SENSITIVE_FIELDS:
-                item = _REDACTED
+                item = self._replacement
             else:
                 item = self._redact(item)
             entries.append((name, keep_name, item))
@@ -110,8 +113,7 @@ class Trace:
         if separator is None:
             raise ValueError("Cannot generate a safe redacted trace key")
 
-        prefix = "" if self._contains_secret(_REDACTED) else _REDACTED
-        name = prefix + separator
+        name = self._replacement + separator
         while name in used_names:
             name += separator
         return name
@@ -125,7 +127,7 @@ class Trace:
         for match in self._secret_pattern.finditer(value):
             start, end = match.span(1)
             if start >= cursor:
-                parts.extend((value[cursor:start], _REDACTED))
+                parts.extend((value[cursor:start], self._replacement))
             cursor = max(cursor, end)
         parts.append(value[cursor:])
         return "".join(parts)

@@ -4,7 +4,7 @@ import re
 import subprocess
 import sys
 from copy import deepcopy
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from uuid import UUID
 
 import pytest
@@ -447,3 +447,58 @@ def test_trace_generated_keys_do_not_reconstruct_secrets(tmp_path, additional_se
     assert first[literal_key] == "literal name"
     disk = (tmp_path / f"{trace.run_id}.jsonl").read_text(encoding="utf-8")
     assert additional_secret not in disk
+
+
+def test_trace_checks_string_values_after_substituting_redaction_markers(tmp_path):
+    recreated_secret = "[REDACTED]credential-1234"
+    with Trace(tmp_path, secrets=("alpha", recreated_secret)) as trace:
+        trace.emit("input", {"nested": ["alphacredential-1234", "prefix alpha suffix"]})
+
+    assert read_events(tmp_path, trace.run_id)[0]["data"] == {
+        "nested": ["[REDACTED]", "prefix [REDACTED] suffix"],
+    }
+    assert recreated_secret not in (tmp_path / f"{trace.run_id}.jsonl").read_text(encoding="utf-8")
+
+
+def test_trace_uses_empty_replacement_when_marker_contains_a_secret(tmp_path):
+    with Trace(tmp_path, secrets=("REDACTED",)) as trace:
+        trace.emit("input", {"password": {"nested": "do not retain"}, "text": "prefix REDACTED"})
+
+    assert read_events(tmp_path, trace.run_id)[0]["data"] == {"password": "", "text": "prefix "}
+    assert "REDACTED" not in (tmp_path / f"{trace.run_id}.jsonl").read_text(encoding="utf-8")
+
+
+def test_trace_roundtrips_lone_surrogates_from_json_strings(tmp_path):
+    data = json.loads(r'{"text":"\ud800","\udc00":"\u2665"}')
+    with Trace(tmp_path) as trace:
+        trace.emit("input", data)
+
+    disk = (tmp_path / f"{trace.run_id}.jsonl").read_text(encoding="utf-8")
+    assert len(disk.splitlines()) == 1
+    assert r"\ud800" in disk and r"\udc00" in disk
+    assert read_events(tmp_path, trace.run_id)[0]["data"] == data
+
+
+def test_data_dir_rejects_cross_drive_relative_override(monkeypatch):
+    monkeypatch.setattr(paths, "_START_DIRECTORY", PureWindowsPath(r"C:\launch"))
+    monkeypatch.setenv("RSG_DATA_DIR", r"D:target")
+
+    with pytest.raises(ValueError, match=r"RSG_DATA_DIR.*absolute path"):
+        paths.data_dir()
+
+
+@pytest.mark.parametrize(
+    ("override", "expected"),
+    [
+        ("target", r"C:\launch\target"),
+        ("c:target", r"C:\launch\target"),
+        (r"\target", r"C:\target"),
+        (r"D:\target", r"D:\target"),
+        (r"\\server\share\target", r"\\server\share\target"),
+    ],
+)
+def test_data_dir_keeps_valid_windows_overrides_anchored(monkeypatch, override, expected):
+    monkeypatch.setattr(paths, "_START_DIRECTORY", PureWindowsPath(r"C:\launch"))
+    monkeypatch.setenv("RSG_DATA_DIR", override)
+
+    assert paths.data_dir() == PureWindowsPath(expected)
