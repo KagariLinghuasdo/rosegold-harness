@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL for implementation · 正式实施可使用 `superpowers:subagent-driven-development`（建议）或 `superpowers:executing-plans`，按下列复选框逐项交付。
 >
-> **状态**　2026-12-02，第一版规约已由项目负责人确认。本计划待审阅，任务均未开始。
+> **状态**　2026-12-02，第一版规约已由项目负责人确认。2026-12-07，T01、T02 已实施并通过本地验收。
 
 **Goal**　让用户用轻量的 Python coding agent 自主完成工作区任务，逐次检查真实模型请求与工具结果，并通过独立插件可逆地替换工具执行器。
 
@@ -45,7 +45,7 @@
 
 ### T01 Mock 模型走真实的请求边界
 
-- [ ] 交付 T01 · 实现提交 ________ · 依赖 无
+- [x] 交付 T01 · 实现提交 43f7d0e · 依赖 无
 
 **文件**　`src/rsg/contracts.py`、`src/rsg/llm.py`。测试 `tests/test_llm.py`，共用样例 `tests/fixtures/read_roundtrip.json`。
 
@@ -83,15 +83,15 @@
 
 模型协议中的 `function.arguments` 是 JSON 字符串。T05a 先解析整批调用，再构造 `ToolCall(id, name, args)`，其中 `args` 是对象。下一次请求的 `messages` 依次保留 assistant 消息和以原 `tool_call_id` 关联的工具消息。纯文本回答可省略 `tool_calls`。
 
-- [ ] 在 `test_mock_receives_frozen_request` 及相邻用例写下可观察行为。给模型发“你好”，脚本返回 text-only assistant。随后修改调用者的历史。断言 `mock.received[0]['messages'][0]['content'] == '你好'`、`reply.message['content'] == '你好'`；另测省略 `effort` 和传 `None` 的结果相同、空工具键存在、显式强度原样输出、调用 `prepare` 后 `received` 仍为空，以及脚本耗尽抛 `RuntimeError`。
-- [ ] 运行 `python -m pytest tests/test_llm.py::test_mock_receives_frozen_request -q`，确认目标用例因本项行为缺失而失败。
-- [ ] 实现序列化、深拷贝与脚本顺序；保留服务返回的 assistant 消息供下一轮使用。从共用夹具读取 `assistant_message`，断言正文与 `tool_calls` 同时保留，`function.arguments` 在 `Reply.message` 中仍为字符串。
-- [ ] 运行 `python -m pytest tests/test_llm.py -q`，本文件全部通过；再运行 `python -m pytest -q` 检查既有行为。
-- [ ] 仅暂存本项文件，提交 `feat: add provider contract and offline model`。
+- [x] 在 `test_mock_receives_frozen_request` 及相邻用例写下可观察行为。给模型发“你好”，脚本返回 text-only assistant。随后修改调用者的历史。断言 `mock.received[0]['messages'][0]['content'] == '你好'`、`reply.message['content'] == '你好'`；另测省略 `effort` 和传 `None` 的结果相同、空工具键存在、显式强度原样输出、调用 `prepare` 后 `received` 仍为空，以及脚本耗尽抛 `RuntimeError`。
+- [x] 运行 `python -m pytest tests/test_llm.py::test_mock_receives_frozen_request -q`，确认目标用例因本项行为缺失而失败。
+- [x] 实现序列化、深拷贝与脚本顺序；保留服务返回的 assistant 消息供下一轮使用。从共用夹具读取 `assistant_message`，断言正文与 `tool_calls` 同时保留，`function.arguments` 在 `Reply.message` 中仍为字符串。
+- [x] 运行 `python -m pytest tests/test_llm.py -q`，本文件全部通过；再运行 `python -m pytest -q` 检查既有行为。
+- [x] 仅暂存本项文件，提交 `feat: add provider contract and offline model`。
 
 ### T02 先落盘、可配对的运行事件
 
-- [ ] 交付 T02 · 实现提交 ________ · 依赖 无
+- [x] 交付 T02 · 实现提交 f63f42b、e8188b3 · 依赖 无
 
 **文件**　`src/rsg/trace.py`、`src/rsg/paths.py`。测试 `tests/test_trace.py`。
 
@@ -118,12 +118,12 @@
 
 同一运行中用事件 `id` 配对，协议 `call_id` 用来核对送回模型的 tool 消息。运行与回合各记一次结束。T13a 负责检测写入端是否仍存活，查看端只从已经落盘的事件还原操作。
 
-- [ ] 在 `test_trace_survives_partial_line` 及相邻用例写下可观察行为。临时目录开一个 run，写父、子两条事件后模拟中断，在尾部追加不完整 JSON。断言 `len(events) == 2`、`events[1]['parent'] == events[0]['id']`、`events[1]['seq'] > events[0]['seq']`。另测递归敏感字段和字符串中已知假 key 被屏蔽，输入对象未被修改。
-- [ ] 运行 `python -m pytest tests/test_trace.py::test_trace_survives_partial_line -q`，确认目标用例因本项行为缺失而失败。
-- [ ] 以字节 `\n` 判定提交边界。末尾无 `\n` 的片段无条件忽略（即使可解析为 JSON，或停在多字节字符中间）。每条已结束的行必须是 UTF-8 JSON 事件对象，含表中公共字段。空行、非法 UTF-8、坏 JSON、非对象或缺公共字段均抛 `ValueError`，消息含从 1 起算的物理行号。用同一坏行分别放在中间和已换行的末尾，验证两者都报错；再用事件表核对嵌套调用与两次模型尝试的关联。
-- [ ] 用临时环境验证显式、全空白和平台默认值；启动后更换 cwd，相对覆盖仍以启动目录为基准，再切换环境变量应立即生效。两个不同启动目录的进程用同一绝对覆盖值回读同一运行。检查句柄关闭前可读到刚刷新的首行（`seq=1`），重复关闭不多写事件。将新写入的 JSONL 保存在临时目录，逐行解析并查找合成的敏感值；磁盘原文同样应通过脱敏断言。
-- [ ] 运行 `python -m pytest tests/test_trace.py -q`，本文件全部通过；再运行 `python -m pytest -q` 检查既有行为。
-- [ ] 仅暂存本项文件，提交 `feat: persist redacted run events`。
+- [x] 在 `test_trace_survives_partial_line` 及相邻用例写下可观察行为。临时目录开一个 run，写父、子两条事件后模拟中断，在尾部追加不完整 JSON。断言 `len(events) == 2`、`events[1]['parent'] == events[0]['id']`、`events[1]['seq'] > events[0]['seq']`。另测递归敏感字段和字符串中已知假 key 被屏蔽，输入对象未被修改。
+- [x] 运行 `python -m pytest tests/test_trace.py::test_trace_survives_partial_line -q`，确认目标用例因本项行为缺失而失败。
+- [x] 以字节 `\n` 判定提交边界。末尾无 `\n` 的片段无条件忽略（即使可解析为 JSON，或停在多字节字符中间）。每条已结束的行必须是 UTF-8 JSON 事件对象，含表中公共字段。空行、非法 UTF-8、坏 JSON、非对象或缺公共字段均抛 `ValueError`，消息含从 1 起算的物理行号。用同一坏行分别放在中间和已换行的末尾，验证两者都报错；再用事件表核对嵌套调用与两次模型尝试的关联。
+- [x] 用临时环境验证显式、全空白和平台默认值；启动后更换 cwd，相对覆盖仍以启动目录为基准，再切换环境变量应立即生效。两个不同启动目录的进程用同一绝对覆盖值回读同一运行。检查句柄关闭前可读到刚刷新的首行（`seq=1`），重复关闭不多写事件。将新写入的 JSONL 保存在临时目录，逐行解析并查找合成的敏感值；磁盘原文同样应通过脱敏断言。
+- [x] 运行 `python -m pytest tests/test_trace.py -q`，本文件全部通过；再运行 `python -m pytest -q` 检查既有行为。
+- [x] 仅暂存本项文件，提交 `feat: persist redacted run events`。
 
 ### T03 工作区文件工具
 
